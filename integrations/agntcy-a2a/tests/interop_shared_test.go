@@ -63,11 +63,19 @@ const (
 type probeScenario string
 
 const (
-	probeScenarioCore           probeScenario = "core"
+	probeScenarioCore          probeScenario = "core"
 	probeScenarioTaskStreaming probeScenario = "task-streaming"
-	probeScenarioTaskLifecycle  probeScenario = "task-lifecycle"
-	probeScenarioPushConfig     probeScenario = "push-config"
-	probeScenarioParity         probeScenario = "parity"
+	probeScenarioTaskLifecycle probeScenario = "task-lifecycle"
+	probeScenarioPushConfig    probeScenario = "push-config"
+	probeScenarioParity        probeScenario = "parity"
+
+	// The A2A 1.1 scenarios. Only the Rust 1.1 probe runs the first four; the version-rejected
+	// scenario runs in the 1.0 probes against a peer that serves nothing they speak.
+	probeScenarioVersion           probeScenario = "version"
+	probeScenarioTaskExchange      probeScenario = "task-exchange"
+	probeScenarioIfGenerationMatch probeScenario = "if-generation-match"
+	probeScenarioTaskView          probeScenario = "task-view"
+	probeScenarioVersionRejected   probeScenario = "version-rejected"
 )
 
 type rustProbeOptions struct {
@@ -77,15 +85,24 @@ type rustProbeOptions struct {
 	expectPushUnsupported      bool
 	relaxedErrorChecks         bool
 	expectedPushErrorCode      int
+
+	// serverVersions is the A2A versions the peer serves, passed to the Rust 1.1 probe only.
+	serverVersions []string
+	// versionErrorCodes overrides, per transport, the JSON-RPC code a 1.0 probe reports for a
+	// rejected version; expectedVersionErrorCode is the one resolved for the pair under test.
+	versionErrorCodes        map[transportProtocol]int
+	expectedVersionErrorCode int
 }
 
 type dotNetProbeOptions = rustProbeOptions
 
 type fixtureBinaries struct {
-	tempDir    string
-	goServer   string
-	rustServer string
-	rustProbe  string
+	tempDir      string
+	goServer     string
+	rustServer   string
+	rustProbe    string
+	rust11Server string
+	rust11Probe  string
 }
 
 type dotNetFixtureBinaries struct {

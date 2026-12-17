@@ -30,6 +30,7 @@ from a2a.utils.constants import (
     TransportProtocol,
     VERSION_HEADER,
 )
+from a2a.utils.errors import VersionNotSupportedError
 
 
 REQUEST_TEXT = 'ping'
@@ -531,6 +532,19 @@ async def wait_for_task_state(client: Client, task_id: str, expected_state: int)
     raise AssertionError(f'timed out waiting for task {task_id} to reach state {expected_state}')
 
 
+async def assert_version_rejected(card_url: str) -> None:
+    # The peer serves only versions newer than this client speaks.
+    client = await create_probe_client(card_url, streaming=False)
+    try:
+        try:
+            await collect_responses(client, new_request(REQUEST_TEXT, False))
+        except VersionNotSupportedError:
+            return
+        raise AssertionError('version-rejected: expected VersionNotSupportedError')
+    finally:
+        await client.close()
+
+
 async def assert_task_streaming(card_url: str, server_prefix: str) -> None:
     unary_client = await create_probe_client(card_url, streaming=False)
     try:
@@ -913,6 +927,9 @@ async def run_scenario(args: argparse.Namespace) -> None:
     if args.scenario == 'parity':
         await assert_scenario_parity(args.card_url, args.server_prefix)
         return
+    if args.scenario == 'version-rejected':
+        await assert_version_rejected(args.card_url)
+        return
     raise AssertionError(f'unsupported scenario {args.scenario!r}')
 
 
@@ -923,7 +940,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         '--scenario',
         default='core',
-        choices=('core', 'task-streaming', 'task-lifecycle', 'push-config', 'parity'),
+        choices=(
+            'core',
+            'task-streaming',
+            'task-lifecycle',
+            'push-config',
+            'parity',
+            'version-rejected',
+        ),
     )
     parser.add_argument('--expect-push-supported', action='store_true')
     parser.add_argument('--expect-push-unsupported', action='store_true')

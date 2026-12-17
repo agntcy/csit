@@ -44,7 +44,7 @@ func (goSDKHarness) AssertTaskLifecycle(ctx context.Context, target interopTarge
 	client, err := newGoClient(ctx, target.baseURL)
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 
-	goClientAssertTaskLifecycle(ctx, client, target.serverPrefix)
+	goClientAssertTaskLifecycle(ctx, client, target.serverPrefix, target.goRESTErrorsOpaque())
 }
 
 func (goSDKHarness) AssertPushConfig(ctx context.Context, target interopTarget) {
@@ -369,7 +369,7 @@ func goClientStreamingText(ctx context.Context, client *a2aclient.Client) (strin
 	return "", errors.New("stream completed without a message event")
 }
 
-func goClientAssertTaskLifecycle(ctx context.Context, client *a2aclient.Client, serverPrefix string) {
+func goClientAssertTaskLifecycle(ctx context.Context, client *a2aclient.Client, serverPrefix string, errorsOpaque bool) {
 	completedTask, err := goClientSendTask(ctx, client, requestText, false)
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 	gomega.Expect(completedTask.Status.State).To(gomega.Equal(a2a.TaskStateCompleted))
@@ -418,10 +418,18 @@ func goClientAssertTaskLifecycle(ctx context.Context, client *a2aclient.Client, 
 	gomega.Expect(fetchedCanceledText).To(gomega.Equal(expectedCancelText(serverPrefix)))
 
 	_, err = client.GetTask(ctx, &a2a.GetTaskRequest{ID: a2a.NewTaskID()})
-	assertTaskNotFoundError(err, "missing task should fail")
+	if errorsOpaque {
+		assertGoRESTErrorOpaque(err, "missing task should fail")
+	} else {
+		assertTaskNotFoundError(err, "missing task should fail")
+	}
 
 	_, err = client.CancelTask(ctx, &a2a.CancelTaskRequest{ID: completedTask.ID})
-	assertTaskNotCancelableError(err, "canceling a terminal task should fail")
+	if errorsOpaque {
+		assertGoRESTErrorOpaque(err, "canceling a terminal task should fail")
+	} else {
+		assertTaskNotCancelableError(err, "canceling a terminal task should fail")
+	}
 }
 
 func goClientWaitForTaskState(ctx context.Context, client *a2aclient.Client, taskID a2a.TaskID, expectedState a2a.TaskState) *a2a.Task {

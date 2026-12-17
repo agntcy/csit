@@ -55,6 +55,7 @@ struct Args {
     expect_push_unsupported: bool,
     relaxed_error_checks: bool,
     expected_push_error_code: i32,
+    expected_version_error_code: i32,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -65,6 +66,7 @@ enum Scenario {
     TaskLifecycle,
     PushConfig,
     Parity,
+    VersionRejected,
 }
 
 impl Scenario {
@@ -76,8 +78,9 @@ impl Scenario {
             "task-lifecycle" => Ok(Self::TaskLifecycle),
             "push-config" => Ok(Self::PushConfig),
             "parity" => Ok(Self::Parity),
+            "version-rejected" => Ok(Self::VersionRejected),
             _ => Err(format!(
-                "--scenario must be one of all, core, task-streaming, task-lifecycle, push-config, or parity; got {value}"
+                "--scenario must be one of all, core, task-streaming, task-lifecycle, push-config, parity, or version-rejected; got {value}"
             )),
         }
     }
@@ -98,6 +101,10 @@ impl Scenario {
         matches!(self, Self::All | Self::Parity)
     }
 
+    fn runs_version_rejected(self) -> bool {
+        matches!(self, Self::VersionRejected)
+    }
+
     fn as_str(self) -> &'static str {
         match self {
             Self::All => "all",
@@ -106,6 +113,7 @@ impl Scenario {
             Self::TaskLifecycle => "task-lifecycle",
             Self::PushConfig => "push-config",
             Self::Parity => "parity",
+            Self::VersionRejected => "version-rejected",
         }
     }
 }
@@ -120,6 +128,7 @@ fn parse_args() -> Result<Args, String> {
     let mut expect_push_unsupported = false;
     let mut relaxed_error_checks = false;
     let mut expected_push_error_code = a2a::error_code::PUSH_NOTIFICATION_NOT_SUPPORTED;
+    let mut expected_version_error_code = a2a::error_code::VERSION_NOT_SUPPORTED;
 
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -158,6 +167,14 @@ fn parse_args() -> Result<Args, String> {
                     .parse::<i32>()
                     .map_err(|_| "--expected-push-error-code must be a valid i32".to_string())?;
             }
+            "--expected-version-error-code" => {
+                let value = args
+                    .next()
+                    .ok_or_else(|| "--expected-version-error-code requires a value".to_string())?;
+                expected_version_error_code = value
+                    .parse::<i32>()
+                    .map_err(|_| "--expected-version-error-code must be a valid i32".to_string())?;
+            }
             "--relaxed-error-checks" => {
                 relaxed_error_checks = true;
             }
@@ -183,6 +200,7 @@ fn parse_args() -> Result<Args, String> {
         expect_push_unsupported,
         relaxed_error_checks,
         expected_push_error_code,
+        expected_version_error_code,
     })
 }
 
@@ -611,6 +629,12 @@ async fn run(args: Args) -> Result<(), String> {
         .create_from_card(&card)
         .await
         .map_err(|error| format!("client creation failed: {error}"))?;
+
+    if args.scenario.runs_version_rejected() {
+        // The peer serves only versions newer than this client speaks.
+        let response = client.send_message(&request_with_payload(REQUEST_TEXT, false)).await;
+        assert_error_code(response, args.expected_version_error_code, "version-rejected send")?;
+    }
 
     let expected_ping_text = expected_response_text(&args.server_prefix, REQUEST_TEXT);
     let expected_pending_text = expected_response_text(&args.server_prefix, PENDING_REQUEST_TEXT);

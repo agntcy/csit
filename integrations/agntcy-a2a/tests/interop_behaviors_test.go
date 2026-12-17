@@ -22,6 +22,12 @@ type interopTarget struct {
 	baseURL             string
 	serverPrefix        string
 	expectPushSupported bool
+
+	// The fields below describe the server for the A2A 1.1 behaviors; the 1.0 behaviors ignore them.
+	protocol       transportProtocol
+	serverLabel    string
+	serverVersions []string
+	enforcement    versionEnforcement
 }
 
 type interopHarness interface {
@@ -36,6 +42,12 @@ type interopSpecCase struct {
 	labels  []string
 	harness interopHarness
 	target  func() interopTarget
+
+	// The A2A 1.1 behaviors. A case where client and server share no version runs only the
+	// rejection behavior, because the client cannot talk to the server at all.
+	harness11    interop11Harness
+	rejection    versionRejectionHarness
+	incompatible bool
 }
 
 type interopBehaviorSpec struct {
@@ -48,6 +60,13 @@ type interopClientMatrixSpec struct {
 	label       string
 	displayName string
 	harness     interopHarness
+
+	// versions is the A2A versions the client speaks; nil means 1.0 only. harness11 runs the 1.1
+	// behaviors, and rejection asserts the error a client gets from a server it cannot negotiate
+	// with. A client that sets neither takes part in the 1.0 behaviors only.
+	versions  []string
+	harness11 interop11Harness
+	rejection versionRejectionHarness
 }
 
 type interopServerMatrixSpec struct {
@@ -56,6 +75,31 @@ type interopServerMatrixSpec struct {
 	serverPrefix        string
 	expectPushSupported bool
 	urls                map[transportProtocol]func() string
+
+	// versions is the A2A versions the server serves; nil means 1.0 only.
+	versions    []string
+	enforcement map[transportProtocol]versionEnforcement
+}
+
+func (spec interopServerMatrixSpec) serving(versions ...string) interopServerMatrixSpec {
+	spec.versions = versions
+	return spec
+}
+
+func (spec interopServerMatrixSpec) enforcing(
+	enforcement versionEnforcement,
+	protocols ...transportProtocol,
+) interopServerMatrixSpec {
+	merged := make(map[transportProtocol]versionEnforcement, len(spec.enforcement)+len(protocols))
+	for protocol, existing := range spec.enforcement {
+		merged[protocol] = existing
+	}
+	for _, protocol := range protocols {
+		merged[protocol] = enforcement
+	}
+	spec.enforcement = merged
+
+	return spec
 }
 
 var sharedInteropBehaviorSpecs = []interopBehaviorSpec{
@@ -89,12 +133,20 @@ var sharedInteropBehaviorSpecs = []interopBehaviorSpec{
 	},
 }
 
-func interopTargetFor(getBaseURL func() string, serverPrefix string, expectPushSupported bool) func() interopTarget {
+func interopTargetFor(
+	protocol transportProtocol,
+	server interopServerMatrixSpec,
+	getBaseURL func() string,
+) func() interopTarget {
 	return func() interopTarget {
 		return interopTarget{
 			baseURL:             getBaseURL(),
-			serverPrefix:        serverPrefix,
-			expectPushSupported: expectPushSupported,
+			serverPrefix:        server.serverPrefix,
+			expectPushSupported: server.expectPushSupported,
+			protocol:            protocol,
+			serverLabel:         server.label,
+			serverVersions:      versionsOrDefault(server.versions),
+			enforcement:         server.enforcementFor(protocol),
 		}
 	}
 }
@@ -116,15 +168,24 @@ func registerInteropCaseContexts(cases ...interopSpecCase) {
 	for _, specCase := range cases {
 		specCase := specCase
 		ginkgo.Context(specCase.name, func() {
-			for _, behavior := range sharedInteropBehaviorSpecs {
-				behavior := behavior
-				labels := append(append([]string{}, specCase.labels...), behavior.labels...)
-				ginkgo.It(
-					behavior.name,
-					ginkgo.Label(labels...),
-					runInteropBehavior(specCase.harness, specCase.target, behavior),
-				)
+			if specCase.incompatible {
+				registerVersionRejection(specCase)
+				return
 			}
+
+			if specCase.harness != nil {
+				for _, behavior := range sharedInteropBehaviorSpecs {
+					behavior := behavior
+					labels := append(append([]string{}, specCase.labels...), behavior.labels...)
+					ginkgo.It(
+						behavior.name,
+						ginkgo.Label(labels...),
+						runInteropBehavior(specCase.harness, specCase.target, behavior),
+					)
+				}
+			}
+
+			registerInterop11Behaviors(specCase)
 		})
 	}
 }
@@ -202,12 +263,20 @@ func interopCasesForProtocol(
 				harness = override
 			}
 
-			cases = append(cases, interopSpecCase{
-				name:    interopCaseName(protocol, client.displayName, server.displayName),
-				labels:  []string{string(protocol), interopPairLabel(client.label, server.label, pairLabelOverrides)},
-				harness: harness,
-				target:  interopTargetFor(getBaseURL, server.serverPrefix, server.expectPushSupported),
-			})
+			specCase := interopSpecCase{
+				name:         interopCaseName(protocol, client.displayName, server.displayName),
+				labels:       []string{string(protocol), interopPairLabel(client.label, server.label, pairLabelOverrides)},
+				harness:      harness,
+				target:       interopTargetFor(protocol, server, getBaseURL),
+				harness11:    client.harness11,
+				rejection:    client.rejection,
+				incompatible: !sharesVersion(client.versions, server.versions),
+			}
+			if specCase.hasNoBehaviors() {
+				continue
+			}
+
+			cases = append(cases, specCase)
 		}
 	}
 
@@ -285,7 +354,7 @@ func (harness externalProbeHarness) AssertScenarioParity(ctx context.Context, ta
 func newRustProbeHarness(
 	getBinaries func() fixtureBinaries,
 	options rustProbeOptions,
-) interopHarness {
+) externalProbeHarness {
 	return externalProbeHarness{
 		options: options,
 		run: func(
@@ -302,7 +371,7 @@ func newRustProbeHarness(
 func newDotNetProbeHarness(
 	getBinaries func() dotNetFixtureBinaries,
 	options dotNetProbeOptions,
-) interopHarness {
+) externalProbeHarness {
 	return externalProbeHarness{
 		options: options,
 		run: func(
@@ -319,7 +388,7 @@ func newDotNetProbeHarness(
 func newPythonProbeHarness(
 	getAssets func() pythonFixtureAssets,
 	options rustProbeOptions,
-) interopHarness {
+) externalProbeHarness {
 	return externalProbeHarness{
 		options: options,
 		run: func(
