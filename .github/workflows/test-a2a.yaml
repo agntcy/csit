@@ -94,6 +94,36 @@ jobs:
             go-version: "1.24.4"
             setup-dotnet: "true"
             dotnet-version: "8.0.x"
+          - id: rust11-go
+            display-name: Rust 1.1/Go
+            task: integrations:a2a:test:rust11-go
+            artifact-name: a2a-interop-test-result-rust11-go
+            setup-python: "false"
+            setup-uv: "true"
+            setup-go: "true"
+            go-version: "1.24.4"
+            setup-dotnet: "false"
+            dotnet-version: "8.0.x"
+          - id: rust11-python
+            display-name: Rust 1.1/Python
+            task: integrations:a2a:test:rust11-python
+            artifact-name: a2a-interop-test-result-rust11-python
+            setup-python: "false"
+            setup-uv: "true"
+            setup-go: "true"
+            go-version: "1.24.4"
+            setup-dotnet: "false"
+            dotnet-version: "8.0.x"
+          - id: rust11-rust
+            display-name: Rust 1.1/Rust
+            task: integrations:a2a:test:rust11-rust
+            artifact-name: a2a-interop-test-result-rust11-rust
+            setup-python: "false"
+            setup-uv: "true"
+            setup-go: "true"
+            go-version: "1.24.4"
+            setup-dotnet: "false"
+            dotnet-version: "8.0.x"
           - id: self-go
             display-name: Self Go
             task: integrations:a2a:test:self-go

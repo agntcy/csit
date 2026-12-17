@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 )
 
 func buildRustFixtures(root string, targetDir string) error {
@@ -302,8 +303,19 @@ func protocolFixtureArgs(port int, protocol transportProtocol) ([]string, string
 }
 
 func startNativeFixture(name string, command string, port int, protocol transportProtocol) (*fixtureProcess, string, error) {
+	return startNativeFixtureWithArgs(name, command, port, protocol)
+}
+
+func startNativeFixtureWithArgs(
+	name string,
+	command string,
+	port int,
+	protocol transportProtocol,
+	extraArgs ...string,
+) (*fixtureProcess, string, error) {
 	baseURL := fmt.Sprintf("http://127.0.0.1:%d", port)
 	args, grpcAddress := protocolFixtureArgs(port, protocol)
+	args = append(args, extraArgs...)
 	process, err := startFixtureProcess(
 		name,
 		componentRoot(),
@@ -386,6 +398,12 @@ func appendProbeOptions(args []string, options rustProbeOptions) []string {
 	}
 	if options.relaxedErrorChecks {
 		args = append(args, "--relaxed-error-checks")
+	}
+	if len(options.serverVersions) > 0 {
+		args = append(args, "--server-versions", strings.Join(options.serverVersions, ","))
+	}
+	if options.expectedVersionErrorCode != 0 {
+		args = append(args, "--expected-version-error-code", fmt.Sprintf("%d", options.expectedVersionErrorCode))
 	}
 
 	return args

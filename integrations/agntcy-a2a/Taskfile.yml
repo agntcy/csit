@@ -8,7 +8,7 @@ silent: true
 
 vars:
   G_BEHAVIOR_LABELS:
-    ref: 'fromJson "{\"core\":\"behavior-core\",\"task-streaming\":\"behavior-task-streaming\",\"lifecycle\":\"behavior-lifecycle\",\"push-config\":\"behavior-push-config\",\"parity\":\"behavior-parity\"}"'
+    ref: 'fromJson "{\"core\":\"behavior-core\",\"task-streaming\":\"behavior-task-streaming\",\"lifecycle\":\"behavior-lifecycle\",\"push-config\":\"behavior-push-config\",\"parity\":\"behavior-parity\",\"version\":\"behavior-version\",\"task-exchange\":\"behavior-task-exchange\",\"if-generation-match\":\"behavior-if-generation-match\",\"task-view\":\"behavior-task-view\"}"'
 
 tasks:
   deps:update:
@@ -37,6 +37,18 @@ tasks:
     desc: Update Rust SDK crates to latest versions
     dir: fixtures/rust
     cmds:
+      - cargo update
+    status:
+      - '! command -v cargo'
+
+  deps:update:rust-1-1:
+    desc: Move the Rust 1.1 fixture to the current head of the a2a-rs dev-1.1 branch
+    dir: fixtures/rust-1-1
+    cmds:
+      - |
+        rev=$(git ls-remote https://github.com/a2aproject/a2a-rs refs/heads/dev-1.1 | cut -f1)
+        sed -i.bak -E "s/rev = \"[0-9a-f]{40}\"/rev = \"${rev}\"/" Cargo.toml
+        rm Cargo.toml.bak
       - cargo update
     status:
       - '! command -v cargo'
@@ -81,6 +93,12 @@ tasks:
       - task: test:rust-python
         ignore_error: true
       - task: test:python-dotnet
+        ignore_error: true
+      - task: test:rust11-go
+        ignore_error: true
+      - task: test:rust11-python
+        ignore_error: true
+      - task: test:rust11-rust
         ignore_error: true
 
   reports:dashboard:
@@ -178,13 +196,13 @@ tasks:
           REPORT_NAME: report-agntcy-a2a-self-dotnet
 
   'test:behavior:*':
-    desc: Shared behavior slice task. Use test:behavior:<core|task-streaming|lifecycle|push-config|parity>.
+    desc: Shared behavior slice task. Use test:behavior:<core|task-streaming|lifecycle|push-config|parity|version|task-exchange|if-generation-match|task-view>.
     vars:
       BEHAVIOR: '{{index .MATCH 0}}'
       LABEL_FILTER: '{{index .G_BEHAVIOR_LABELS .BEHAVIOR}}'
       REPORT_NAME: 'report-agntcy-a2a-behavior-{{.BEHAVIOR}}'
     preconditions:
-      - sh: 'case "{{.BEHAVIOR}}" in core|task-streaming|lifecycle|push-config|parity) exit 0 ;; *) exit 1 ;; esac'
+      - sh: 'case "{{.BEHAVIOR}}" in core|task-streaming|lifecycle|push-config|parity|version|task-exchange|if-generation-match|task-view) exit 0 ;; *) exit 1 ;; esac'
         msg: 'Unsupported shared behavior "{{.BEHAVIOR}}".'
     cmds:
       - task: test:interop:run
@@ -484,6 +502,174 @@ tasks:
     preconditions:
       - sh: 'case "{{.TRANSPORT}}" in jsonrpc|rest) exit 0 ;; *) exit 1 ;; esac'
         msg: 'Unsupported Python and .NET transport "{{.TRANSPORT}}".'
+    cmds:
+      - task: test:interop:run
+        vars:
+          LABEL_FILTER: '{{.LABEL_FILTER}}'
+          REPORT_NAME: '{{.REPORT_NAME}}'
+
+  test:rust11-go:
+    desc: Rust 1.1 and Go interoperability test matrix across JSON-RPC, HTTP+JSON, and gRPC
+    cmds:
+      - task: test:interop:run
+        vars:
+          LABEL_FILTER: suite-rust11-go
+          REPORT_NAME: report-agntcy-a2a-rust11-go
+
+  'test:rust11-go:behavior:*':
+    desc: Rust 1.1 and Go behavior slice task. Use test:rust11-go:behavior:<core|task-streaming|lifecycle|push-config|parity|version|task-exchange|if-generation-match|task-view>.
+    vars:
+      BEHAVIOR: '{{index .MATCH 0}}'
+      LABEL_FILTER: 'suite-rust11-go && {{index .G_BEHAVIOR_LABELS .BEHAVIOR}}'
+      REPORT_NAME: 'report-agntcy-a2a-rust11-go-behavior-{{.BEHAVIOR}}'
+    preconditions:
+      - sh: 'case "{{.BEHAVIOR}}" in core|task-streaming|lifecycle|push-config|parity|version|task-exchange|if-generation-match|task-view) exit 0 ;; *) exit 1 ;; esac'
+        msg: 'Unsupported Rust 1.1 and Go behavior "{{.BEHAVIOR}}".'
+    cmds:
+      - task: test:interop:run
+        vars:
+          LABEL_FILTER: '{{.LABEL_FILTER}}'
+          REPORT_NAME: '{{.REPORT_NAME}}'
+
+  'test:rust11-go:*:*':
+    desc: Rust 1.1 and Go per-case task. Use test:rust11-go:<jsonrpc|rest|grpc>:<rust11-go|wire-go|go-rust11|go-rust11only>.
+    vars:
+      TRANSPORT: '{{index .MATCH 0}}'
+      PAIR: '{{index .MATCH 1}}'
+      LABEL_FILTER: 'suite-rust11-go && {{.TRANSPORT}} && {{.PAIR}}'
+      REPORT_NAME: 'report-agntcy-a2a-rust11-go-{{.TRANSPORT}}-{{.PAIR}}'
+    preconditions:
+      - sh: 'case "{{.TRANSPORT}}" in jsonrpc|rest|grpc) exit 0 ;; *) exit 1 ;; esac'
+        msg: 'Unsupported Rust 1.1 and Go transport "{{.TRANSPORT}}".'
+      - sh: 'case "{{.PAIR}}" in rust11-go|wire-go|go-rust11|go-rust11only) exit 0 ;; *) exit 1 ;; esac'
+        msg: 'Unsupported Rust 1.1 and Go pair "{{.PAIR}}".'
+    cmds:
+      - task: test:interop:run
+        vars:
+          LABEL_FILTER: '{{.LABEL_FILTER}}'
+          REPORT_NAME: '{{.REPORT_NAME}}'
+
+  'test:rust11-go:*':
+    desc: Rust 1.1 and Go transport task. Use test:rust11-go:<jsonrpc|rest|grpc>.
+    vars:
+      TRANSPORT: '{{index .MATCH 0}}'
+      LABEL_FILTER: 'suite-rust11-go && {{.TRANSPORT}}'
+      REPORT_NAME: 'report-agntcy-a2a-rust11-go-{{.TRANSPORT}}'
+    preconditions:
+      - sh: 'case "{{.TRANSPORT}}" in jsonrpc|rest|grpc) exit 0 ;; *) exit 1 ;; esac'
+        msg: 'Unsupported Rust 1.1 and Go transport "{{.TRANSPORT}}".'
+    cmds:
+      - task: test:interop:run
+        vars:
+          LABEL_FILTER: '{{.LABEL_FILTER}}'
+          REPORT_NAME: '{{.REPORT_NAME}}'
+
+  test:rust11-python:
+    desc: Rust 1.1 and Python interoperability test matrix across JSON-RPC, HTTP+JSON, and gRPC
+    cmds:
+      - task: test:interop:run
+        vars:
+          LABEL_FILTER: suite-rust11-python
+          REPORT_NAME: report-agntcy-a2a-rust11-python
+
+  'test:rust11-python:behavior:*':
+    desc: Rust 1.1 and Python behavior slice task. Use test:rust11-python:behavior:<core|task-streaming|lifecycle|push-config|parity|version|task-exchange|if-generation-match|task-view>.
+    vars:
+      BEHAVIOR: '{{index .MATCH 0}}'
+      LABEL_FILTER: 'suite-rust11-python && {{index .G_BEHAVIOR_LABELS .BEHAVIOR}}'
+      REPORT_NAME: 'report-agntcy-a2a-rust11-python-behavior-{{.BEHAVIOR}}'
+    preconditions:
+      - sh: 'case "{{.BEHAVIOR}}" in core|task-streaming|lifecycle|push-config|parity|version|task-exchange|if-generation-match|task-view) exit 0 ;; *) exit 1 ;; esac'
+        msg: 'Unsupported Rust 1.1 and Python behavior "{{.BEHAVIOR}}".'
+    cmds:
+      - task: test:interop:run
+        vars:
+          LABEL_FILTER: '{{.LABEL_FILTER}}'
+          REPORT_NAME: '{{.REPORT_NAME}}'
+
+  'test:rust11-python:*:*':
+    desc: Rust 1.1 and Python per-case task. Use test:rust11-python:<jsonrpc|rest|grpc>:<rust11-python|wire-python|python-rust11|python-rust11only>.
+    vars:
+      TRANSPORT: '{{index .MATCH 0}}'
+      PAIR: '{{index .MATCH 1}}'
+      LABEL_FILTER: 'suite-rust11-python && {{.TRANSPORT}} && {{.PAIR}}'
+      REPORT_NAME: 'report-agntcy-a2a-rust11-python-{{.TRANSPORT}}-{{.PAIR}}'
+    preconditions:
+      - sh: 'case "{{.TRANSPORT}}" in jsonrpc|rest|grpc) exit 0 ;; *) exit 1 ;; esac'
+        msg: 'Unsupported Rust 1.1 and Python transport "{{.TRANSPORT}}".'
+      - sh: 'case "{{.PAIR}}" in rust11-python|wire-python|python-rust11|python-rust11only) exit 0 ;; *) exit 1 ;; esac'
+        msg: 'Unsupported Rust 1.1 and Python pair "{{.PAIR}}".'
+    cmds:
+      - task: test:interop:run
+        vars:
+          LABEL_FILTER: '{{.LABEL_FILTER}}'
+          REPORT_NAME: '{{.REPORT_NAME}}'
+
+  'test:rust11-python:*':
+    desc: Rust 1.1 and Python transport task. Use test:rust11-python:<jsonrpc|rest|grpc>.
+    vars:
+      TRANSPORT: '{{index .MATCH 0}}'
+      LABEL_FILTER: 'suite-rust11-python && {{.TRANSPORT}}'
+      REPORT_NAME: 'report-agntcy-a2a-rust11-python-{{.TRANSPORT}}'
+    preconditions:
+      - sh: 'case "{{.TRANSPORT}}" in jsonrpc|rest|grpc) exit 0 ;; *) exit 1 ;; esac'
+        msg: 'Unsupported Rust 1.1 and Python transport "{{.TRANSPORT}}".'
+    cmds:
+      - task: test:interop:run
+        vars:
+          LABEL_FILTER: '{{.LABEL_FILTER}}'
+          REPORT_NAME: '{{.REPORT_NAME}}'
+
+  test:rust11-rust:
+    desc: Rust 1.1 and Rust 1.0 interoperability test matrix across JSON-RPC, HTTP+JSON, and gRPC
+    cmds:
+      - task: test:interop:run
+        vars:
+          LABEL_FILTER: suite-rust11-rust
+          REPORT_NAME: report-agntcy-a2a-rust11-rust
+
+  'test:rust11-rust:behavior:*':
+    desc: Rust 1.1 and Rust 1.0 behavior slice task. Use test:rust11-rust:behavior:<core|task-streaming|lifecycle|push-config|parity|version|task-exchange|if-generation-match|task-view>.
+    vars:
+      BEHAVIOR: '{{index .MATCH 0}}'
+      LABEL_FILTER: 'suite-rust11-rust && {{index .G_BEHAVIOR_LABELS .BEHAVIOR}}'
+      REPORT_NAME: 'report-agntcy-a2a-rust11-rust-behavior-{{.BEHAVIOR}}'
+    preconditions:
+      - sh: 'case "{{.BEHAVIOR}}" in core|task-streaming|lifecycle|push-config|parity|version|task-exchange|if-generation-match|task-view) exit 0 ;; *) exit 1 ;; esac'
+        msg: 'Unsupported Rust 1.1 and Rust 1.0 behavior "{{.BEHAVIOR}}".'
+    cmds:
+      - task: test:interop:run
+        vars:
+          LABEL_FILTER: '{{.LABEL_FILTER}}'
+          REPORT_NAME: '{{.REPORT_NAME}}'
+
+  'test:rust11-rust:*:*':
+    desc: Rust 1.1 and Rust 1.0 per-case task. Use test:rust11-rust:<jsonrpc|rest|grpc>:<rust11-rust11|rust11-rust11only|wire-rust11|wire-rust11only|rust-rust11|rust-rust11only|rust11-rust|wire-rust>.
+    vars:
+      TRANSPORT: '{{index .MATCH 0}}'
+      PAIR: '{{index .MATCH 1}}'
+      LABEL_FILTER: 'suite-rust11-rust && {{.TRANSPORT}} && {{.PAIR}}'
+      REPORT_NAME: 'report-agntcy-a2a-rust11-rust-{{.TRANSPORT}}-{{.PAIR}}'
+    preconditions:
+      - sh: 'case "{{.TRANSPORT}}" in jsonrpc|rest|grpc) exit 0 ;; *) exit 1 ;; esac'
+        msg: 'Unsupported Rust 1.1 and Rust 1.0 transport "{{.TRANSPORT}}".'
+      - sh: 'case "{{.PAIR}}" in rust11-rust11|rust11-rust11only|wire-rust11|wire-rust11only|rust-rust11|rust-rust11only|rust11-rust|wire-rust) exit 0 ;; *) exit 1 ;; esac'
+        msg: 'Unsupported Rust 1.1 and Rust 1.0 pair "{{.PAIR}}".'
+    cmds:
+      - task: test:interop:run
+        vars:
+          LABEL_FILTER: '{{.LABEL_FILTER}}'
+          REPORT_NAME: '{{.REPORT_NAME}}'
+
+  'test:rust11-rust:*':
+    desc: Rust 1.1 and Rust 1.0 transport task. Use test:rust11-rust:<jsonrpc|rest|grpc>.
+    vars:
+      TRANSPORT: '{{index .MATCH 0}}'
+      LABEL_FILTER: 'suite-rust11-rust && {{.TRANSPORT}}'
+      REPORT_NAME: 'report-agntcy-a2a-rust11-rust-{{.TRANSPORT}}'
+    preconditions:
+      - sh: 'case "{{.TRANSPORT}}" in jsonrpc|rest|grpc) exit 0 ;; *) exit 1 ;; esac'
+        msg: 'Unsupported Rust 1.1 and Rust 1.0 transport "{{.TRANSPORT}}".'
     cmds:
       - task: test:interop:run
         vars:

@@ -156,8 +156,11 @@ These are cross-SDK checks of A2A behavior. The suite writes each behavior asser
 | Python/Go | Yes | Yes | Yes | `task integrations:a2a:test:python-go` |
 | Rust/Python | Yes | Yes | Yes | `task integrations:a2a:test:rust-python` |
 | Python/.NET | Yes | Yes | No | `task integrations:a2a:test:python-dotnet` |
+| Rust 1.1/Go | Yes | Yes | Yes | `task integrations:a2a:test:rust11-go` |
+| Rust 1.1/Python | Yes | Yes | Yes | `task integrations:a2a:test:rust11-python` |
+| Rust 1.1/Rust | Yes | Yes | Yes | `task integrations:a2a:test:rust11-rust` |
 
-Each pair covers all client/server combinations of its two SDKs. For example, Rust/Go covers `go-go`, `go-rust`, `rust-go`, and `rust-rust`. In addition, `self-go`, `self-rust`, `self-python`, and `self-dotnet` check each SDK against itself. `task integrations:a2a:test` runs the four self suites and the six pair suites.
+Each pair covers all client/server combinations of its two SDKs. For example, Rust/Go covers `go-go`, `go-rust`, `rust-go`, and `rust-rust`. In addition, `self-go`, `self-rust`, `self-python`, and `self-dotnet` check each SDK against itself. `task integrations:a2a:test` runs the four self suites and the nine pair suites. The three Rust 1.1 pairs test A2A 1.1 (version negotiation, `ifGenerationMatch`, `view`, and the 1.1 task shape) with the Rust 1.1 SDK from the a2a-rs `dev-1.1` branch against the Go and Python 1.0 SDKs and against itself; see the component README for what each case asserts.
 
 !!! warning "Check the Reports"
 

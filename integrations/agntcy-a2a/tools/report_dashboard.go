@@ -243,7 +243,10 @@ func readSuiteReports(path string) ([]suiteReportFile, error) {
 // are appended dynamically by buildMatrix, so the same tool renders a matrix for
 // any suite without hard-coding every taxonomy.
 var canonicalTransports = []string{"jsonrpc", "rest", "grpc", "slimrpc"}
-var canonicalBehaviors = []string{"task-streaming", "lifecycle", "push-config", "parity"}
+var canonicalBehaviors = []string{
+	"task-streaming", "lifecycle", "push-config", "parity",
+	"version", "task-exchange", "if-generation-match", "task-view",
+}
 
 func buildMatrix(specs []specReport) matrixView {
 	type coord struct {
@@ -479,7 +482,13 @@ func isCrossSDKSuite(suite string) bool {
 	if len(parts) != 2 {
 		return false
 	}
-	return isSDKDisplay(parts[0]) && isSDKDisplay(parts[1]) && parts[0] != parts[1]
+	if !isSDKDisplay(parts[0]) || !isSDKDisplay(parts[1]) || parts[0] == parts[1] {
+		return false
+	}
+
+	// Two builds of one SDK ("Rust 1.1+Rust") are not distinct SDKs, so a pair of the newer build
+	// with itself is a real row of that suite.
+	return !strings.HasPrefix(parts[0], parts[1]) && !strings.HasPrefix(parts[1], parts[0])
 }
 
 func isSDKDisplay(s string) bool {
@@ -731,6 +740,9 @@ var knownSDKs = []struct {
 	{"dotnet", ".NET"},
 	{"python", "Python"},
 	{"rust", "Rust"},
+	{"rust11", "Rust 1.1"},
+	{"rust11only", "Rust 1.1 only"},
+	{"wire", "Wire"},
 	{"java", "Java"},
 	{"node", "Node"},
 	{"go", "Go"},
@@ -865,6 +877,12 @@ func prettyToken(token string) string {
 		return "REST"
 	case "rust":
 		return "Rust"
+	case "rust11":
+		return "Rust 1.1"
+	case "rust11only":
+		return "Rust 1.1 only"
+	case "wire":
+		return "Wire"
 	case "self":
 		return "Self"
 	case "behavior":

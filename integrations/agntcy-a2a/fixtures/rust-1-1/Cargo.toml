@@ -1,0 +1,21 @@
+[package]
+name = "agntcy-a2a-csit-fixtures-1-1"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# A2A 1.1 is not on crates.io yet: it lives on the dev-1.1 branch of a2a-rs
+# behind `unstable-1-1`. Every crate is taken from one pinned commit so that
+# they agree with each other. Bump the rev with `task deps:update:rust-1-1`.
+[dependencies]
+a2a = { package = "a2a-lf", git = "https://github.com/a2aproject/a2a-rs", rev = "d11fff4934c599dcb195a5e101a934598b5ac76c" }
+a2a-client = { package = "a2a-client-lf", git = "https://github.com/a2aproject/a2a-rs", rev = "d11fff4934c599dcb195a5e101a934598b5ac76c", default-features = false, features = ["unstable-1-1"] }
+a2a-grpc = { package = "a2a-grpc", git = "https://github.com/a2aproject/a2a-rs", rev = "d11fff4934c599dcb195a5e101a934598b5ac76c", default-features = false, features = ["unstable-1-1"] }
+a2a-pb = { package = "a2a-pb", git = "https://github.com/a2aproject/a2a-rs", rev = "d11fff4934c599dcb195a5e101a934598b5ac76c" }
+a2a-server = { package = "a2a-server-lf", git = "https://github.com/a2aproject/a2a-rs", rev = "d11fff4934c599dcb195a5e101a934598b5ac76c", default-features = false, features = ["unstable-1-1"] }
+async-trait = "0.1"
+axum = "0.8"
+futures = "0.3"
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "time"] }
+tonic = { version = "0.14", features = ["transport"] }
